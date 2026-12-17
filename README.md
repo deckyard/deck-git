@@ -12,6 +12,8 @@ git's machine-readable output. Built for names and URLs you do not control:
 option injection, remote helpers, repository-redirecting environment
 variables and hooks are all shut off, and every command has a timeout.
 
+This deck is part of [Deckyard](https://github.com/deckyard), community decks for [Jennifer](https://jennifer-lang.dev/).
+
 **[Documentation](https://deckyard.github.io/deck-git/)**
 
 ## Install
@@ -38,7 +40,7 @@ for (def c in git.log($repo, "", "", 5)) {
 
 ## Requirements
 
-Jennifer 0.28.0 or newer and the default `jennifer` binary (the deck needs
+Jennifer 0.29.0 or newer and the default `jennifer` binary (the deck needs
 the `exec` capability); git 2.25 or newer and `env` on the `PATH`.
 
 ## Development
