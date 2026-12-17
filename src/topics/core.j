@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # git - the configuration, the hardened command line every call starts with,
 # the checks on names, revisions and URLs, and running `git`. Spliced into
@@ -98,7 +98,7 @@ func failAs(kind as string, message as string) {
  *
  * @return {Config} the configuration
  */
-export func config() {
+export func config() as Config {
     return Config{
         binary: "git",
         timeoutMs: 120000,
@@ -117,7 +117,7 @@ export func config() {
  * @return {Config} the changed copy
  * @throws {Error} kind `"git"` when the name is empty or starts with `-`
  */
-export func withBinary(c as Config, binary as string) {
+export func withBinary(c as Config, binary as string) as Config {
     if (strings.trim($binary) == "" or strings.startsWith($binary, "-")) {
         fail("the binary is a program name or path, got \"" + $binary + "\"");
     }
@@ -133,7 +133,7 @@ export func withBinary(c as Config, binary as string) {
  * @return {Config} the changed copy
  * @throws {Error} kind `"git"` below one second
  */
-export func withTimeout(c as Config, ms as int) {
+export func withTimeout(c as Config, ms as int) as Config {
     if ($ms < 1000) {
         fail("the timeout is at least 1000 ms");
     }
@@ -150,7 +150,7 @@ export func withTimeout(c as Config, ms as int) {
  * @return {Config} the changed copy
  * @throws {Error} kind `"git"` for another name
  */
-export func withProtocols(c as Config, protocols as list of string) {
+export func withProtocols(c as Config, protocols as list of string) as Config {
     for (def p in $protocols) {
         if (not lists.contains(TRANSPORTS, $p)) {
             fail("a protocol is one of " + strings.join(TRANSPORTS, ", ") + "; got \"" + $p + "\"");
@@ -169,7 +169,7 @@ export func withProtocols(c as Config, protocols as list of string) {
  * @param on {bool} whether hooks run
  * @return {Config} the changed copy
  */
-export func withHooks(c as Config, on as bool) {
+export func withHooks(c as Config, on as bool) as Config {
     $c.hooks = $on;
     return $c;
 }
@@ -184,7 +184,7 @@ export func withHooks(c as Config, on as bool) {
  * @return {Config} the changed copy
  * @throws {Error} kind `"git"` for an empty name, or `<`, `>` or a line break in either
  */
-export func withIdentity(c as Config, name as string, email as string) {
+export func withIdentity(c as Config, name as string, email as string) as Config {
     for (def v in [$name, $email]) {
         if (strings.trim($v) == "" or regex.matches("[<>\\x00-\\x1f]", $v)) {
             fail("an identity has a name and an email without <, > or line breaks");
@@ -250,7 +250,9 @@ func commandLine(c as Config, dir as string, args as list of string) {
  */
 func execute(c as Config, argv as list of string, what as string, stdoutFile as string) {
     def opts as os.SpawnOptions;
-    $opts.stdout = $stdoutFile;
+    if ($stdoutFile != "") {
+        $opts.stdout = $stdoutFile;
+    }
     def p as os.Process init start($c, $argv, $opts);
     def started as time.Time init time.now();
     def pause as int init 1;
@@ -576,7 +578,7 @@ func toInt(s as string) {
  * @return {string} the version
  * @throws {Error} kind `"git"` when git cannot run
  */
-export func version(c as Config) {
+export func version(c as Config) as string {
     def r as os.Result init checked(
         execute($c, commandLine($c, "", ["--version"]), "version", ""),
         "version");
@@ -589,7 +591,7 @@ export func version(c as Config) {
  * @param c {Config} the configuration
  * @return {bool} true when `version` works
  */
-export func available(c as Config) {
+export func available(c as Config) as bool {
     try {
         return strings.startsWith(version($c), "git version");
     } catch (e) {
@@ -607,6 +609,6 @@ export func available(c as Config) {
  * @return {string} what git printed
  * @throws {Error} kind `"git"` when it fails
  */
-export func run(r as Repo, args as list of string) {
+export func run(r as Repo, args as list of string) as string {
     return gitOut($r, $args, "run");
 }

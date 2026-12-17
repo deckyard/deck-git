@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # git - opening, creating and cloning repositories, the working tree's
 # status, staging, committing and stashing. Spliced into git.j via include.
@@ -52,7 +52,7 @@ export def struct Status {
  * @return {Repo} the repository
  * @throws {Error} kind `"git"` when it is not a repository's top level
  */
-export func open(c as Config, dir as string) {
+export func open(c as Config, dir as string) as Repo {
     def r as Repo init Repo{dir: absolute($dir), config: $c};
     if (not fs.isDir($r.dir)) {
         fail("no such directory: " + $dir);
@@ -84,7 +84,7 @@ export func open(c as Config, dir as string) {
  * @param dir {string} the directory
  * @return {bool} true when `open` would accept it
  */
-export func isRepo(c as Config, dir as string) {
+export func isRepo(c as Config, dir as string) as bool {
     try {
         open($c, $dir);
         return true;
@@ -102,7 +102,7 @@ export func isRepo(c as Config, dir as string) {
  * @return {Repo} the repository
  * @throws {Error} kind `"git"` when git fails
  */
-export func create(c as Config, dir as string, bare as bool) {
+export func create(c as Config, dir as string, bare as bool) as Repo {
     def abs as string init absolute($dir);
     def args as list of string init ["init", "--quiet"];
     if ($bare) {
@@ -123,7 +123,7 @@ export func create(c as Config, dir as string, bare as bool) {
  * @return {Repo} the clone
  * @throws {Error} kind `"git"` for a refused URL, or when git fails
  */
-export func clone(c as Config, url as string, dir as string) {
+export func clone(c as Config, url as string, dir as string) as Repo {
     return cloneWith($c, $url, $dir, "", 0);
 }
 
@@ -138,7 +138,12 @@ export func clone(c as Config, url as string, dir as string) {
  * @return {Repo} the clone
  * @throws {Error} kind `"git"` for a refused URL or branch, or when git fails
  */
-export func cloneWith(c as Config, url as string, dir as string, branch as string, depth as int) {
+export func cloneWith(
+    c as Config,
+    url as string,
+    dir as string,
+    branch as string,
+    depth as int) as Repo {
     def abs as string init absolute($dir);
     def args as list of string init ["clone", "--quiet"];
     if ($branch != "") {
@@ -163,7 +168,7 @@ export func cloneWith(c as Config, url as string, dir as string, branch as strin
  * @return {Status} the state
  * @throws {Error} kind `"git"` when git fails, e.g. for a bare repository
  */
-export func status(r as Repo) {
+export func status(r as Repo) as Status {
     return statusFrom(gitOut($r, ["status", "--porcelain=v2", "--branch", "-z"], "status"));
 }
 
@@ -258,7 +263,7 @@ func changeFrom(line as string, skip as int, kind as string, orig as string) {
  * @return {bool} true when it is clean
  * @throws {Error} kind `"git"` when git fails
  */
-export func isClean(r as Repo) {
+export func isClean(r as Repo) as bool {
     return len(status($r).changes) == 0;
 }
 
@@ -270,9 +275,9 @@ export func isClean(r as Repo) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when git fails, e.g. for a path that does not exist
  */
-export func add(r as Repo, paths as list of string) {
+export func add(r as Repo, paths as list of string) as null {
     gitIn($r, lists.concat(["add", "--"], checkPaths($paths)), "add");
-    return null;
+    return;
 }
 
 /**
@@ -282,9 +287,9 @@ export func add(r as Repo, paths as list of string) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when git fails
  */
-export func addAll(r as Repo) {
+export func addAll(r as Repo) as null {
     gitIn($r, ["add", "--all"], "add");
-    return null;
+    return;
 }
 
 /**
@@ -295,9 +300,9 @@ export func addAll(r as Repo) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when git fails
  */
-export func remove(r as Repo, paths as list of string) {
+export func remove(r as Repo, paths as list of string) as null {
     gitIn($r, lists.concat(["rm", "--quiet", "--"], checkPaths($paths)), "remove");
-    return null;
+    return;
 }
 
 /**
@@ -308,9 +313,9 @@ export func remove(r as Repo, paths as list of string) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when git fails
  */
-export func unstage(r as Repo, paths as list of string) {
+export func unstage(r as Repo, paths as list of string) as null {
     gitIn($r, lists.concat(["restore", "--staged", "--"], checkPaths($paths)), "unstage");
-    return null;
+    return;
 }
 
 /**
@@ -322,9 +327,9 @@ export func unstage(r as Repo, paths as list of string) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when git fails
  */
-export func restore(r as Repo, paths as list of string) {
+export func restore(r as Repo, paths as list of string) as null {
     gitIn($r, lists.concat(["restore", "--worktree", "--"], checkPaths($paths)), "restore");
-    return null;
+    return;
 }
 
 /**
@@ -336,7 +341,7 @@ export func restore(r as Repo, paths as list of string) {
  * @throws {Error} kind `"git"` for a blank message, nothing staged, no
  *   identity, or when git fails
  */
-export func commit(r as Repo, message as string) {
+export func commit(r as Repo, message as string) as string {
     gitIn($r, ["commit", "--quiet", "--message=" + checkMessage($message)], "commit");
     return revParse($r, "HEAD");
 }
@@ -349,7 +354,7 @@ export func commit(r as Repo, message as string) {
  * @return {string} the new commit's id
  * @throws {Error} kind `"git"` when git fails
  */
-export func amend(r as Repo, message as string) {
+export func amend(r as Repo, message as string) as string {
     def args as list of string init ["commit", "--quiet", "--amend"];
     if ($message == "") {
         $args[] = "--no-edit";
@@ -369,7 +374,7 @@ export func amend(r as Repo, message as string) {
  * @return {bool} false when there was nothing to put aside
  * @throws {Error} kind `"git"` when git fails
  */
-export func stash(r as Repo, message as string) {
+export func stash(r as Repo, message as string) as bool {
     if (isClean($r)) {
         return false;
     }
@@ -397,7 +402,7 @@ export func stash(r as Repo, message as string) {
  * @throws {Error} kind `"git"` when there is no stash, or they conflict with
  *   the working tree
  */
-export func stashPop(r as Repo) {
+export func stashPop(r as Repo) as null {
     gitIn($r, ["stash", "pop", "--quiet"], "stash pop");
-    return null;
+    return;
 }

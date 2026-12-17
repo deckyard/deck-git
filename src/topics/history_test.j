@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # git - white-box tests for the history topic. Spliced into git_test.j via
 # include.
@@ -22,7 +22,8 @@ func testCommitsAndBlameAreParsed() {
     testing.assertEqual($all[1].parents, []);
     def h as string init "0123456789012345678901234567890123456789";
     def out as string init $h +
-        " 1 1 2\nauthor Ada\nauthor-mail <ada@x>\nauthor-time 100\nsummary s\nfilename f\n\tline one\n" +
+        " 1 1 2\nauthor Ada\nauthor-mail <ada@x>\nauthor-time 100\nsummary s\nfilename f\n" +
+        "\tline one\n" +
         $h + " 2 2\n\tline two\n";
     def lines as list of BlameLine init blameFrom($out);
     testing.assertEqual(len($lines), 2);

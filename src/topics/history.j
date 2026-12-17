@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # git - reading history: commits, diffs, blame, file contents at a revision,
 # trees and archives. Spliced into git.j via include.
@@ -100,7 +100,8 @@ export def struct TreeEntry {
 };
 
 # The ten fields of a commit, NUL-separated; `-z` ends each commit with one more.
-def const COMMIT_FORMAT as string init "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%s%x00%b";
+def const COMMIT_FORMAT as string init "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00" +
+    "%cn%x00%ce%x00%ct%x00%s%x00%b";
 
 /**
  * Commits, newest first.
@@ -113,7 +114,7 @@ def const COMMIT_FORMAT as string init "--format=%H%x00%P%x00%an%x00%ae%x00%at%x
  * @return {list of Commit} the commits; empty before the first commit
  * @throws {Error} kind `"git"` for an unknown revision, or when git fails
  */
-export func log(r as Repo, rev as string, path as string, limit as int) {
+export func log(r as Repo, rev as string, path as string, limit as int) as list of Commit {
     if ($rev == "" and not hasCommits($r)) {
         return [];
     }
@@ -143,7 +144,7 @@ export func log(r as Repo, rev as string, path as string, limit as int) {
  * @return {Commit} the commit
  * @throws {Error} kind `"git"` for an unknown revision
  */
-export func show(r as Repo, rev as string) {
+export func show(r as Repo, rev as string) as Commit {
     def found as list of Commit init commitsFrom(gitOut(
         $r,
         ["log", "-z", COMMIT_FORMAT, "--max-count=1", "--end-of-options", checkRev($rev), "--"],
@@ -220,7 +221,7 @@ func diffRange(base as string, target as string) {
  * @return {string} the patch; "" when nothing differs
  * @throws {Error} kind `"git"` for an unknown revision, or a patch over 16 MiB
  */
-export func diff(r as Repo, base as string, target as string) {
+export func diff(r as Repo, base as string, target as string) as string {
     return gitOut(
         $r,
         lists.concat(
@@ -237,7 +238,7 @@ export func diff(r as Repo, base as string, target as string) {
  * @return {string} the patch; "" when nothing is staged
  * @throws {Error} kind `"git"` when git fails
  */
-export func stagedDiff(r as Repo) {
+export func stagedDiff(r as Repo) as string {
     return gitOut(
         $r,
         ["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv", "--"],
@@ -253,7 +254,7 @@ export func stagedDiff(r as Repo) {
  * @return {list of FileStat} one per changed file
  * @throws {Error} kind `"git"` for an unknown revision
  */
-export func diffStat(r as Repo, base as string, target as string) {
+export func diffStat(r as Repo, base as string, target as string) as list of FileStat {
     def out as string init gitOut(
         $r,
         lists.concat(["diff", "--numstat", "-z", "-M", "--no-ext-diff"], diffRange($base, $target)),
@@ -293,7 +294,7 @@ export func diffStat(r as Repo, base as string, target as string) {
  * @return {list of FileChange} one per changed file
  * @throws {Error} kind `"git"` for an unknown revision
  */
-export func changes(r as Repo, base as string, target as string) {
+export func changes(r as Repo, base as string, target as string) as list of FileChange {
     def out as string init gitOut(
         $r,
         lists.concat(
@@ -325,7 +326,7 @@ export func changes(r as Repo, base as string, target as string) {
  * @return {list of BlameLine} one per line
  * @throws {Error} kind `"git"` for an unknown file or revision
  */
-export func blame(r as Repo, rev as string, path as string) {
+export func blame(r as Repo, rev as string, path as string) as list of BlameLine {
     # blame reads `--end-of-options HEAD -- f` as revisions `HEAD` and `f`, so
     # it relies on checkRev's refusal of a leading `-` alone.
     def args as list of string init ["blame", "--porcelain", "--no-textconv"];
@@ -397,7 +398,7 @@ func blameFrom(out as string) {
  * @return {string} the name
  * @throws {Error} kind `"git"` for an unknown revision
  */
-export func describe(r as Repo, rev as string) {
+export func describe(r as Repo, rev as string) as string {
     def args as list of string init ["describe", "--tags", "--always", "--end-of-options"];
     if ($rev != "") {
         $args[] = checkRev($rev);
@@ -431,7 +432,7 @@ func blobName(rev as string, path as string) {
  * @throws {Error} kind `"git"` when the file is not there; kind `"limit"`
  *   when it is over 16 MiB
  */
-export func readFile(r as Repo, rev as string, path as string) {
+export func readFile(r as Repo, rev as string, path as string) as string {
     return gitOut($r, ["cat-file", "blob", blobName($rev, $path)], "read " + $path);
 }
 
@@ -445,7 +446,7 @@ export func readFile(r as Repo, rev as string, path as string) {
  * @return {bytes} the contents
  * @throws {Error} kind `"git"` when the file is not there
  */
-export func readBytes(r as Repo, rev as string, path as string) {
+export func readBytes(r as Repo, rev as string, path as string) as bytes {
     def name as string init blobName($rev, $path);
     def tmp as string init fs.makeTempFile(os.tempDir(), "jennifer-git-", ".blob");
     def data as bytes;
@@ -476,7 +477,11 @@ export func readBytes(r as Repo, rev as string, path as string) {
  * @return {list of TreeEntry} the entries
  * @throws {Error} kind `"git"` for an unknown revision
  */
-export func listTree(r as Repo, rev as string, dir as string, recursive as bool) {
+export func listTree(
+    r as Repo,
+    rev as string,
+    dir as string,
+    recursive as bool) as list of TreeEntry {
     def args as list of string init ["ls-tree", "-z", "--long", "--full-tree"];
     if ($recursive) {
         $args[] = "-r";
@@ -526,7 +531,7 @@ export func listTree(r as Repo, rev as string, dir as string, recursive as bool)
  * @return {null} nothing
  * @throws {Error} kind `"git"` for another extension or an unknown revision
  */
-export func archive(r as Repo, rev as string, file as string) {
+export func archive(r as Repo, rev as string, file as string) as null {
     def lower as string init strings.lower($file);
     def format as string init "";
     if (strings.endsWith($lower, ".zip")) {
@@ -546,5 +551,5 @@ export func archive(r as Repo, rev as string, file as string) {
         $r,
         ["archive", "--format=" + $format, "--output=" + absolute($file), "--end-of-options", $at],
         "archive");
-    return null;
+    return;
 }

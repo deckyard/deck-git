@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # git - revisions, branches, tags, merging, and remotes: fetch, pull, push.
 # Spliced into git.j via include.
@@ -86,7 +86,7 @@ export def struct Merge {
  * @return {string} the full commit id
  * @throws {Error} kind `"git"` when it names no commit
  */
-export func revParse(r as Repo, rev as string) {
+export func revParse(r as Repo, rev as string) as string {
     def res as os.Result init gitTry(
         $r,
         ["rev-parse", "--verify", "--quiet", "--end-of-options", checkRev($rev) + "^\{commit\}"],
@@ -104,12 +104,13 @@ export func revParse(r as Repo, rev as string) {
  * @return {bool} false for a new, empty repository
  * @throws {Error} kind `"git"` when git cannot run
  */
-export func hasCommits(r as Repo) {
+export func hasCommits(r as Repo) as bool {
     return gitTry($r, ["rev-parse", "--verify", "--quiet", "HEAD"], "rev-parse").exitCode == 0;
 }
 
 # The branch fields, NUL-separated, one branch per line.
-def const BRANCH_FORMAT as string init "--format=%(refname:short)%00%(objectname)%00%(upstream:short)%00%(HEAD)%00%(upstream:track,nobracket)%00%(symref)";
+def const BRANCH_FORMAT as string init "--format=%(refname:short)%00%(objectname)" +
+    "%00%(upstream:short)%00%(HEAD)%00%(upstream:track,nobracket)%00%(symref)";
 
 /**
  * Parse `for-each-ref` with `BRANCH_FORMAT`.
@@ -152,7 +153,7 @@ func branchesFrom(out as string) {
  * @return {list of Branch} the branches, by name
  * @throws {Error} kind `"git"` when git fails
  */
-export func branches(r as Repo) {
+export func branches(r as Repo) as list of Branch {
     return branchesFrom(gitOut($r, ["for-each-ref", BRANCH_FORMAT, "refs/heads"], "branches"));
 }
 
@@ -163,7 +164,7 @@ export func branches(r as Repo) {
  * @return {list of Branch} the branches, e.g. `origin/main`
  * @throws {Error} kind `"git"` when git fails
  */
-export func remoteBranches(r as Repo) {
+export func remoteBranches(r as Repo) as list of Branch {
     return branchesFrom(gitOut($r, ["for-each-ref", BRANCH_FORMAT, "refs/remotes"], "branches"));
 }
 
@@ -174,7 +175,7 @@ export func remoteBranches(r as Repo) {
  * @return {string} its name; "" when the head is detached
  * @throws {Error} kind `"git"` when git cannot run
  */
-export func currentBranch(r as Repo) {
+export func currentBranch(r as Repo) as string {
     def res as os.Result init gitTry($r, ["symbolic-ref", "--quiet", "--short", "HEAD"], "branch");
     if ($res.exitCode != 0) {
         return "";
@@ -191,13 +192,13 @@ export func currentBranch(r as Repo) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` for a bad name, one that exists, or an unknown revision
  */
-export func createBranch(r as Repo, name as string, start as string) {
+export func createBranch(r as Repo, name as string, start as string) as null {
     def args as list of string init ["branch", "--quiet", checkRef($name, "branch")];
     if ($start != "") {
         $args[] = checkRev($start);
     }
     gitIn($r, $args, "create branch " + $name);
-    return null;
+    return;
 }
 
 /**
@@ -210,13 +211,13 @@ export func createBranch(r as Repo, name as string, start as string) {
  * @throws {Error} kind `"git"` when it does not exist, is checked out, or is
  *   not merged and `force` is false
  */
-export func deleteBranch(r as Repo, name as string, force as bool) {
+export func deleteBranch(r as Repo, name as string, force as bool) as null {
     def flag as string init "-d";
     if ($force) {
         $flag = "-D";
     }
     gitIn($r, ["branch", "--quiet", $flag, checkRef($name, "branch")], "delete branch " + $name);
-    return null;
+    return;
 }
 
 /**
@@ -228,9 +229,9 @@ export func deleteBranch(r as Repo, name as string, force as bool) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when it does not exist, or local changes would be lost
  */
-export func switchTo(r as Repo, name as string) {
+export func switchTo(r as Repo, name as string) as null {
     gitIn($r, ["switch", "--quiet", checkRef($name, "branch")], "switch " + $name);
-    return null;
+    return;
 }
 
 /**
@@ -241,9 +242,9 @@ export func switchTo(r as Repo, name as string) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` for an unknown revision, or when local changes would be lost
  */
-export func detach(r as Repo, rev as string) {
+export func detach(r as Repo, rev as string) as null {
     gitIn($r, ["switch", "--quiet", "--detach", checkRev($rev)], "detach " + $rev);
-    return null;
+    return;
 }
 
 /**
@@ -255,7 +256,7 @@ export func detach(r as Repo, rev as string) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when either does not exist
  */
-export func setUpstream(r as Repo, branch as string, upstream as string) {
+export func setUpstream(r as Repo, branch as string, upstream as string) as null {
     gitIn(
         $r,
         [
@@ -265,7 +266,7 @@ export func setUpstream(r as Repo, branch as string, upstream as string) {
             checkRef($branch, "branch")
         ],
         "set upstream");
-    return null;
+    return;
 }
 
 /**
@@ -275,12 +276,13 @@ export func setUpstream(r as Repo, branch as string, upstream as string) {
  * @return {list of Tag} the tags, by name
  * @throws {Error} kind `"git"` when git fails
  */
-export func tags(r as Repo) {
+export func tags(r as Repo) as list of Tag {
     def out as string init gitOut(
         $r,
         [
             "for-each-ref",
-            "--format=%(refname:short)%00%(objecttype)%00%(objectname)%00%(*objectname)%00%(contents:subject)%00%(*contents:subject)",
+            "--format=%(refname:short)%00%(objecttype)%00%(objectname)%00%(*objectname)" +
+                "%00%(contents:subject)%00%(*contents:subject)",
             "refs/tags"
         ],
         "tags");
@@ -309,7 +311,7 @@ export func tags(r as Repo) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` for a bad name, one that exists, or an unknown revision
  */
-export func createTag(r as Repo, name as string, rev as string, message as string) {
+export func createTag(r as Repo, name as string, rev as string, message as string) as null {
     def args as list of string init ["tag"];
     if ($message != "") {
         $args = lists.concat($args, ["--annotate", "--message=" + checkMessage($message)]);
@@ -319,7 +321,7 @@ export func createTag(r as Repo, name as string, rev as string, message as strin
         $args[] = checkRev($rev);
     }
     gitIn($r, $args, "tag " + $name);
-    return null;
+    return;
 }
 
 /**
@@ -330,9 +332,9 @@ export func createTag(r as Repo, name as string, rev as string, message as strin
  * @return {null} nothing
  * @throws {Error} kind `"git"` when it does not exist
  */
-export func deleteTag(r as Repo, name as string) {
+export func deleteTag(r as Repo, name as string) as null {
     gitIn($r, ["tag", "--delete", checkRef($name, "tag")], "delete tag " + $name);
-    return null;
+    return;
 }
 
 /**
@@ -344,7 +346,7 @@ export func deleteTag(r as Repo, name as string) {
  * @return {string} the commit id
  * @throws {Error} kind `"git"` when they share no history
  */
-export func mergeBase(r as Repo, a as string, b as string) {
+export func mergeBase(r as Repo, a as string, b as string) as string {
     return strings.trim(gitOut(
         $r,
         ["merge-base", "--end-of-options", checkRev($a), checkRev($b)],
@@ -361,7 +363,7 @@ export func mergeBase(r as Repo, a as string, b as string) {
  * @return {bool} true when `ancestor` is `rev` or one of its ancestors
  * @throws {Error} kind `"git"` for an unknown revision
  */
-export func isAncestor(r as Repo, ancestor as string, rev as string) {
+export func isAncestor(r as Repo, ancestor as string, rev as string) as bool {
     def res as os.Result init gitTry(
         $r,
         ["merge-base", "--is-ancestor", "--end-of-options", checkRev($ancestor), checkRev($rev)],
@@ -383,7 +385,7 @@ export func isAncestor(r as Repo, ancestor as string, rev as string) {
  * @throws {Error} kind `"git"` for an unknown mode or revision, or a merge
  *   git refuses (local changes in the way, `ff-only` impossible)
  */
-export func merge(r as Repo, rev as string, mode as string) {
+export func merge(r as Repo, rev as string, mode as string) as Merge {
     if (not lists.contains(["ff", "ff-only", "no-ff"], $mode)) {
         fail("a merge mode is ff, ff-only or no-ff; got \"" + $mode + "\"");
     }
@@ -411,9 +413,9 @@ export func merge(r as Repo, rev as string, mode as string) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when no merge is in progress
  */
-export func abortMerge(r as Repo) {
+export func abortMerge(r as Repo) as null {
     gitIn($r, ["merge", "--abort"], "abort merge");
-    return null;
+    return;
 }
 
 /**
@@ -423,7 +425,7 @@ export func abortMerge(r as Repo) {
  * @return {list of Remote} the remotes, by name
  * @throws {Error} kind `"git"` when git fails
  */
-export func remotes(r as Repo) {
+export func remotes(r as Repo) as list of Remote {
     def all as list of Remote init [];
     def index as map of string to int init {};
     for (def l in lines(gitOut($r, ["remote", "--verbose"], "remotes"))) {
@@ -457,12 +459,12 @@ export func remotes(r as Repo) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` for a bad name or URL, or one that exists
  */
-export func addRemote(r as Repo, name as string, url as string) {
+export func addRemote(r as Repo, name as string, url as string) as null {
     gitIn(
         $r,
         ["remote", "add", "--", checkRef($name, "remote"), checkUrl($url)],
         "add remote " + $name);
-    return null;
+    return;
 }
 
 /**
@@ -473,9 +475,9 @@ export func addRemote(r as Repo, name as string, url as string) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when it does not exist
  */
-export func removeRemote(r as Repo, name as string) {
+export func removeRemote(r as Repo, name as string) as null {
     gitIn($r, ["remote", "remove", checkRef($name, "remote")], "remove remote " + $name);
-    return null;
+    return;
 }
 
 /**
@@ -487,12 +489,12 @@ export func removeRemote(r as Repo, name as string) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` for a bad URL, or when it does not exist
  */
-export func setRemoteUrl(r as Repo, name as string, url as string) {
+export func setRemoteUrl(r as Repo, name as string, url as string) as null {
     gitIn(
         $r,
         ["remote", "set-url", "--", checkRef($name, "remote"), checkUrl($url)],
         "set remote " + $name);
-    return null;
+    return;
 }
 
 /**
@@ -503,7 +505,7 @@ export func setRemoteUrl(r as Repo, name as string, url as string) {
  * @return {null} nothing
  * @throws {Error} kind `"git"` when it does not exist or cannot be reached
  */
-export func fetch(r as Repo, remote as string) {
+export func fetch(r as Repo, remote as string) as null {
     def args as list of string init ["fetch", "--quiet", "--prune"];
     if ($remote == "") {
         $args[] = "--all";
@@ -511,7 +513,7 @@ export func fetch(r as Repo, remote as string) {
         $args = lists.concat($args, ["--end-of-options", checkRef($remote, "remote")]);
     }
     gitIn($r, $args, "fetch");
-    return null;
+    return;
 }
 
 /**
@@ -526,7 +528,7 @@ export func fetch(r as Repo, remote as string) {
  * @throws {Error} kind `"git"` for a branch without a remote, when it cannot
  *   fast-forward, or the remote fails
  */
-export func pull(r as Repo, remote as string, branch as string) {
+export func pull(r as Repo, remote as string, branch as string) as null {
     def args as list of string init ["pull", "--quiet", "--ff-only"];
     if ($remote == "" and $branch != "") {
         fail("pull from a branch needs its remote");
@@ -538,7 +540,7 @@ export func pull(r as Repo, remote as string, branch as string) {
         }
     }
     gitIn($r, $args, "pull");
-    return null;
+    return;
 }
 
 /**
@@ -554,14 +556,14 @@ export func pull(r as Repo, remote as string, branch as string) {
  * @throws {Error} kind `"git"` for a bad refspec, a rejected push, or when the
  *   remote fails
  */
-export func push(r as Repo, remote as string, refspec as string, force as bool) {
+export func push(r as Repo, remote as string, refspec as string, force as bool) as null {
     def args as list of string init ["push", "--quiet"];
     if ($force) {
         $args[] = "--force-with-lease";
     }
     $args = lists.concat($args, ["--", checkRef($remote, "remote"), checkRefspec($refspec)]);
     gitIn($r, $args, "push");
-    return null;
+    return;
 }
 
 /**
@@ -572,9 +574,9 @@ export func push(r as Repo, remote as string, refspec as string, force as bool) 
  * @return {null} nothing
  * @throws {Error} kind `"git"` when the remote refuses or fails
  */
-export func pushTags(r as Repo, remote as string) {
+export func pushTags(r as Repo, remote as string) as null {
     gitIn($r, ["push", "--quiet", "--tags", "--", checkRef($remote, "remote")], "push tags");
-    return null;
+    return;
 }
 
 /**
@@ -609,7 +611,7 @@ func checkRefspec(refspec as string) {
  * @return {list of Ref} its branches, tags and `HEAD`
  * @throws {Error} kind `"git"` for a refused URL, or when it cannot be reached
  */
-export func lsRemote(c as Config, url as string) {
+export func lsRemote(c as Config, url as string) as list of Ref {
     def res as os.Result init checked(
         execute($c, commandLine($c, "", ["ls-remote", "--", checkUrl($url)]), "ls-remote", ""),
         "ls-remote " + redact($url));
