@@ -132,7 +132,8 @@ git strips them from its own.
 
 ## Dependencies on the interpreter
 
-- Floor `>=0.28.0` (the calls 0.29.0 removes are replaced by their 0.28.0 forms) (for `strings.replicate`), the default binary only
-  (`exec` through `os.spawn`, `os.poll` and `os.kill`).
+- Floor `>=0.29.0`, for the declared return types of the exported
+  functions (`func f(...) as T`) and `os.spawnWith`; the default binary only
+  (`exec` through `os.spawnWith`, `os.poll` and `os.kill`).
 - The interpreter's 16 MiB capture cap on a child's output, marked so the
   deck can detect it.
