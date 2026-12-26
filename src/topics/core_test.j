@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # git - white-box tests for the core topic, and the helpers the live tests
 # share. Spliced into git_test.j via include.
@@ -185,6 +185,10 @@ func testUrlsAreChecked() {
     testing.assertTrue(strings.contains(urlRefusal("https://x\n--y"), "control"));
     testing.assertTrue(strings.contains(urlRefusal(""), "needed"));
     testing.assertEqual(redact("https://alice:t0ken@host/x.git"), "https://***@host/x.git");
+    testing.assertEqual(redact("https://alice:p@ss@host/x.git"), "https://***@host/x.git");
+    def bare as string init urlRefusal("https://alice:p@ss@host/x.git");
+    testing.assertTrue(strings.contains($bare, "%40"));
+    testing.assertEqual(strings.contains($bare, "ss@"), false);
     testing.assertEqual(redact("https://host/a@b"), "https://host/a@b");
     testing.assertEqual(redact("git@host:x.git"), "git@host:x.git");
     testing.assertEqual(redact("ext::https://u:p@h/x"), "ext::https://***@h/x");
@@ -298,7 +302,40 @@ func testAMissingBinaryIsADeckError() {
         missed("a missing binary ran");
     } catch (e) {
         testing.assertEqual($e.kind, ERROR_KIND);
+        testing.assertTrue(strings.contains($e.message, "cannot run git (is git installed?)"));
     }
+}
+
+func testOutputThatIsNotUtf8IsADeckError() {
+    try {
+        execute(config(), ["printf", '\351'], "show", "");
+        missed("a Latin-1 byte came through as text");
+    } catch (e) {
+        testing.assertEqual($e.kind, ERROR_KIND);
+        testing.assertEqual($e.message, "git: show: the output is not UTF-8 text");
+    }
+}
+
+# The cancelled call's own process has to end too: it would run on for a minute.
+func testACancelledCommandIsKilled() {
+    def dir as string init scratch();
+    def pidFile as string init $dir + "/pid";
+    def t as task of string init spawn {
+        try {
+            execute(config(), ["sh", "-c", 'echo $$ > "$0"; exec sleep 60', $pidFile], "sleep", "");
+        } catch (e) {
+            return $e.kind;
+        }
+        return "";
+    };
+    while (not fs.exists($pidFile) or fs.readString($pidFile) == "") {
+        time.sleep(time.fromMilliseconds(5));
+    }
+    task.cancel($t);
+    testing.assertEqual(task.wait($t), "cancelled");
+    def pid as string init strings.trim(fs.readString($pidFile));
+    testing.assertTrue(os.run(["sh", "-c", 'kill -0 "$0"', $pid]).exitCode != 0);
+    fs.removeAll($dir);
 }
 
 func testVersionAndRun() {

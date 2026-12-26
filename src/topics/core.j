@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # git - the configuration, the hardened command line every call starts with,
 # the checks on names, revisions and URLs, and running `git`. Spliced into
@@ -245,8 +245,8 @@ func commandLine(c as Config, dir as string, args as list of string) {
  * @param what {string} the operation, for error messages
  * @param stdoutFile {string} a file for the standard output; "" to capture it
  * @return {os.Result} the exit code and output
- * @throws {Error} kind `"git"` when git cannot start; kind `"timeout"` when it
- *   runs past `timeoutMs` and is killed
+ * @throws {Error} kind `"git"` when git cannot start or prints text that is not
+ *   UTF-8; kind `"timeout"` when it runs past `timeoutMs` and is killed
  */
 func execute(c as Config, argv as list of string, what as string, stdoutFile as string) {
     def opts as os.SpawnOptions;
@@ -254,13 +254,11 @@ func execute(c as Config, argv as list of string, what as string, stdoutFile as 
         $opts.stdout = $stdoutFile;
     }
     def p as os.Process init start($c, $argv, $opts);
+    errdefer abandon($p);
     def started as time.Time init time.now();
     def pause as int init 1;
     while (not os.poll($p)) {
         if (time.milliseconds(time.sub(time.now(), $started)) > $c.timeoutMs) {
-            os.kill($p);
-            os.wait($p);
-            os.release($p);
             failAs("timeout", $what + ": killed after " + convert.toString($c.timeoutMs) + " ms");
         }
         time.sleep(time.fromMilliseconds($pause));
@@ -268,9 +266,39 @@ func execute(c as Config, argv as list of string, what as string, stdoutFile as 
             $pause = $pause * 2;
         }
     }
-    def r as os.Result init os.wait($p);
+    def r as os.Result init finished($p, $what);
     os.release($p);
     return $r;
+}
+
+/**
+ * The output of a process that has ended.
+ *
+ * @param p {os.Process} the process
+ * @param what {string} the operation, for the error message
+ * @return {os.Result} the exit code and output
+ * @throws {Error} kind `"git"` when the output is not UTF-8
+ */
+func finished(p as os.Process, what as string) {
+    try {
+        return os.wait($p);
+    } catch (e) {
+        if ($e.kind == "os") {
+            fail($what + ": the output is not UTF-8 text");
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Stop a process whose result nobody will read, and drop its handle.
+ *
+ * @param p {os.Process} the process
+ */
+func abandon(p as os.Process) {
+    os.kill($p);
+    os.waitBytes($p);
+    os.release($p);
 }
 
 /**
@@ -284,7 +312,7 @@ func execute(c as Config, argv as list of string, what as string, stdoutFile as 
  */
 func start(c as Config, argv as list of string, opts as os.SpawnOptions) {
     try {
-        return os.spawnWith($argv, $opts);
+        return os.spawn($argv, $opts);
     } catch (e) {
         fail("cannot run " + $c.binary + " (is git installed?): " + $e.message);
     }
@@ -300,6 +328,9 @@ func start(c as Config, argv as list of string, opts as os.SpawnOptions) {
  *   `"limit"` when the output passed 16 MiB
  */
 func checked(r as os.Result, what as string) {
+    if ($r.exitCode == 127 and strings.startsWith($r.stderr, "env: ")) {
+        fail($what + ": cannot run git (is git installed?): " + firstError($r.stderr));
+    }
     if ($r.exitCode != 0) {
         fail($what + ": " + firstError($r.stderr));
     }
@@ -444,8 +475,8 @@ func checkPaths(paths as list of string) {
 /**
  * Check a remote URL before git sees it: a leading `-` (an option, such as
  * `--upload-pack=...`), surrounding whitespace, control characters, and the
- * `<transport>::<address>` form that runs a remote helper are refused. The
- * protocol allow-list in `commandLine` covers the rest.
+ * `<transport>::<address>` form that runs a remote helper are refused, and
+ * an http(s) password holding a bare `@`. The protocol allow-list in `commandLine` covers the rest.
  *
  * @param url {string} the URL or path
  * @return {string} the URL
@@ -463,6 +494,10 @@ func checkUrl(url as string) {
     }
     if (regex.matches("[\\x00-\\x1f\\x7f]", $url)) {
         fail("a remote URL may not hold control characters");
+    }
+    # git reads such a password up to its first `@` and prints the rest as the host.
+    if (regex.matches("^https?://[^/]*@[^/]*@", $url)) {
+        fail("an @ in a user name or password is written %40: " + redact($url));
     }
     if (regex.matches("^[A-Za-z0-9+.-]+::", $url)) {
         fail("a remote helper URL (transport::address) is refused: " + redact($url));
@@ -483,9 +518,9 @@ func redact(url as string) {
         return $url;
     }
     def rest as string init $url[$scheme + 3..];
-    def at as int init strings.indexOf($rest, "@");
-    def slash as int init strings.indexOf($rest, "/");
-    if ($at < 0 or ($slash >= 0 and $slash < $at)) {
+    def host as string init strings.split($rest, "/")[0];
+    def at as int init strings.lastIndexOf($host, "@");
+    if ($at < 0) {
         return $url;
     }
     return $url[..$scheme + 3] + "***" + $rest[$at..];

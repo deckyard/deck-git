@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Working trees and commits
 
 ## Opening, creating, cloning
@@ -13,7 +10,7 @@ def repo as git.Repo init git.open($c, "/srv/site");               # an existing
 def fresh as git.Repo init git.create($c, "/srv/new", false);      # git init
 def hub as git.Repo init git.create($c, "/srv/hub.git", true);     # bare, to push to
 def copy as git.Repo init git.clone($c, "https://github.com/deckyard/deck-git.git", "/tmp/deck-git");
-def shallow as git.Repo init git.cloneWith($c, "git@github.com:deckyard/deck-git.git", "/tmp/one", "main", 1);
+def shallow as git.Repo init git.clone($c, "git@github.com:deckyard/deck-git.git", "/tmp/one", git.CloneOptions{branch: "main", depth: 1});
 ```
 
 `open` wants the top level of the working tree (or a bare repository's
@@ -57,4 +54,5 @@ def id as string init git.commit($repo, "Publish the front page");
 ## Stashing
 
 `stash(repo, message)` puts the changes aside, untracked files included, and
-returns false when there were none; `stashPop(repo)` brings them back.
+returns false when there were none (changes inside a
+submodule are not stashed); `stashPop(repo)` brings them back.

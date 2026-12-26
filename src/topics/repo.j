@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # git - opening, creating and cloning repositories, the working tree's
 # status, staging, committing and stashing. Spliced into git.j via include.
@@ -69,7 +69,7 @@ export func open(c as Config, dir as string) as Repo {
     def answer as list of string init lines($res.stdout);
     def found as string init $answer[1];
     if ($answer[0] != "true") {
-        $found = strings.trim(gitOut($r, ["rev-parse", "--show-toplevel"], "open"));
+        $found = strings.trimSuffix(gitOut($r, ["rev-parse", "--show-toplevel"], "open"), "\n");
     }
     if ($found != $r.dir) {
         fail($dir + " is not the top level of a git repository; " + $found + " is");
@@ -83,12 +83,16 @@ export func open(c as Config, dir as string) as Repo {
  * @param c {Config} the configuration
  * @param dir {string} the directory
  * @return {bool} true when `open` would accept it
+ * @throws {Error} kind `"timeout"` when git did not answer in time
  */
 export func isRepo(c as Config, dir as string) as bool {
     try {
         open($c, $dir);
         return true;
     } catch (e) {
+        if ($e.kind == "timeout" or $e.kind == "cancelled") {
+            throw $e;
+        }
         return false;
     }
 }
@@ -114,17 +118,42 @@ export func create(c as Config, dir as string, bare as bool) as Repo {
 }
 
 /**
- * Clone a repository.
+ * What `clone` fetches.
+ *
+ * @field branch {string} the branch or tag to check out; "" for the default
+ * @field depth {int} how many commits to fetch; 0 for all
+ */
+export def struct CloneOptions {
+    branch as string init "",
+    depth as int init 0
+};
+
+/**
+ * Clone a repository, whole, or one branch or a shallow history.
  *
  * @param c {Config} the configuration
  * @param url {string} the remote: an `https://` or `ssh://` URL, `host:path`,
  *   or a local path, as `Config.protocols` allows
  * @param dir {string} the new directory
+ * @param opts? {CloneOptions} the branch and depth
  * @return {Repo} the clone
- * @throws {Error} kind `"git"` for a refused URL, or when git fails
+ * @throws {Error} kind `"git"` for a refused URL, branch or depth, or when git fails
  */
-export func clone(c as Config, url as string, dir as string) as Repo {
-    return cloneWith($c, $url, $dir, "", 0);
+export func clone(c as Config, url as string, dir as string, opts? as CloneOptions) as Repo {
+    def abs as string init absolute($dir);
+    def args as list of string init ["clone", "--quiet"];
+    if ($opts.branch != "") {
+        $args = lists.concat($args, ["--branch", checkRef($opts.branch, "branch")]);
+    }
+    if ($opts.depth < 0) {
+        fail("a depth is 0 or more");
+    }
+    if ($opts.depth > 0) {
+        $args = lists.concat($args, ["--depth", convert.toString($opts.depth)]);
+    }
+    $args = lists.concat($args, ["--", checkUrl($url), $abs]);
+    checked(execute($c, commandLine($c, "", $args), "clone", ""), "clone " + redact($url));
+    return open($c, $abs);
 }
 
 /**
@@ -137,6 +166,7 @@ export func clone(c as Config, url as string, dir as string) as Repo {
  * @param depth {int} how many commits to fetch; 0 for all
  * @return {Repo} the clone
  * @throws {Error} kind `"git"` for a refused URL or branch, or when git fails
+ * @deprecated use `git.clone`; removed in 0.6.0
  */
 export func cloneWith(
     c as Config,
@@ -144,20 +174,7 @@ export func cloneWith(
     dir as string,
     branch as string,
     depth as int) as Repo {
-    def abs as string init absolute($dir);
-    def args as list of string init ["clone", "--quiet"];
-    if ($branch != "") {
-        $args = lists.concat($args, ["--branch", checkRef($branch, "branch")]);
-    }
-    if ($depth < 0) {
-        fail("a depth is 0 or more");
-    }
-    if ($depth > 0) {
-        $args = lists.concat($args, ["--depth", convert.toString($depth)]);
-    }
-    $args = lists.concat($args, ["--", checkUrl($url), $abs]);
-    checked(execute($c, commandLine($c, "", $args), "clone", ""), "clone " + redact($url));
-    return open($c, $abs);
+    return clone($c, $url, $dir, CloneOptions{branch: $branch, depth: $depth});
 }
 
 /**
@@ -169,7 +186,10 @@ export func cloneWith(
  * @throws {Error} kind `"git"` when git fails, e.g. for a bare repository
  */
 export func status(r as Repo) as Status {
-    return statusFrom(gitOut($r, ["status", "--porcelain=v2", "--branch", "-z"], "status"));
+    return statusFrom(gitOut(
+        $r,
+        ["status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z"],
+        "status"));
 }
 
 /**
@@ -371,13 +391,15 @@ export func amend(r as Repo, message as string) as string {
  *
  * @param r {Repo} the repository
  * @param message {string} a description; "" for git's
- * @return {bool} false when there was nothing to put aside
+ * @return {bool} false when there was nothing to put aside (changes inside a
+ *   submodule are not)
  * @throws {Error} kind `"git"` when git fails
  */
 export func stash(r as Repo, message as string) as bool {
     if (isClean($r)) {
         return false;
     }
+    def last as string init lastStash($r);
     def args as list of string init ["stash", "push", "--quiet", "--include-untracked"];
     if ($message != "") {
         $args[] = "--message=" + checkMessage($message);
@@ -391,7 +413,17 @@ export func stash(r as Repo, message as string) as bool {
         }
     }
     checked(execute($r.config, $argv, "stash", ""), "stash");
-    return true;
+    return lastStash($r) != $last;
+}
+
+/**
+ * The id of the latest stash.
+ *
+ * @param r {Repo} the repository
+ * @return {string} the id; "" when there is none
+ */
+func lastStash(r as Repo) {
+    return gitTry($r, ["rev-parse", "--verify", "--quiet", "refs/stash"], "stash").stdout;
 }
 
 /**

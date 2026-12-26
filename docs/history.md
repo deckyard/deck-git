@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # History
 
 ## Commits
@@ -55,5 +52,5 @@ external diff programs never run.
 | `archive(repo, rev, file)` | the files as `.zip`, `.tar` or `.tar.gz` |
 
 A captured output stops at 16 MiB, and the call then fails (kind `"limit"`) rather than
-return part of it: `readBytes` and `archive` go through files and have no
-such limit, and `log` takes a `limit`.
+return part of it: `readBytes` goes through a file and takes up to 256 MiB,
+`archive` has no limit, and `log` takes a `limit`.

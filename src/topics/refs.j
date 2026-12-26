@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # git - revisions, branches, tags, merging, and remotes: fetch, pull, push.
 # Spliced into git.j via include.
@@ -109,8 +109,8 @@ export func hasCommits(r as Repo) as bool {
 }
 
 # The branch fields, NUL-separated, one branch per line.
-def const BRANCH_FORMAT as string init "--format=%(refname:short)%00%(objectname)" +
-    "%00%(upstream:short)%00%(HEAD)%00%(upstream:track,nobracket)%00%(symref)";
+def const BRANCH_FORMAT as string init "--format=%(refname:lstrip=2)%00%(objectname)" +
+    "%00%(upstream:lstrip=2)%00%(HEAD)%00%(upstream:track,nobracket)%00%(symref)";
 
 /**
  * Parse `for-each-ref` with `BRANCH_FORMAT`.
@@ -176,11 +176,11 @@ export func remoteBranches(r as Repo) as list of Branch {
  * @throws {Error} kind `"git"` when git cannot run
  */
 export func currentBranch(r as Repo) as string {
-    def res as os.Result init gitTry($r, ["symbolic-ref", "--quiet", "--short", "HEAD"], "branch");
+    def res as os.Result init gitTry($r, ["symbolic-ref", "--quiet", "HEAD"], "branch");
     if ($res.exitCode != 0) {
         return "";
     }
-    return strings.trim($res.stdout);
+    return strings.trimPrefix(strings.trim($res.stdout), "refs/heads/");
 }
 
 /**
@@ -281,7 +281,7 @@ export func tags(r as Repo) as list of Tag {
         $r,
         [
             "for-each-ref",
-            "--format=%(refname:short)%00%(objecttype)%00%(objectname)%00%(*objectname)" +
+            "--format=%(refname:lstrip=2)%00%(objecttype)%00%(objectname)%00%(*objectname)" +
                 "%00%(contents:subject)%00%(*contents:subject)",
             "refs/tags"
         ],
@@ -315,6 +315,8 @@ export func createTag(r as Repo, name as string, rev as string, message as strin
     def args as list of string init ["tag"];
     if ($message != "") {
         $args = lists.concat($args, ["--annotate", "--message=" + checkMessage($message)]);
+    } else {
+        $args[] = "--no-sign";
     }
     $args[] = checkRef($name, "tag");
     if ($rev != "") {
@@ -430,7 +432,13 @@ export func remotes(r as Repo) as list of Remote {
     def index as map of string to int init {};
     for (def l in lines(gitOut($r, ["remote", "--verbose"], "remotes"))) {
         def tab as int init strings.indexOf($l, "\t");
-        def sp as int init strings.lastIndexOf($l, " ");
+        # A partial clone's fetch line ends in its filter: `url (fetch) [blob:none]`.
+        def isPush as bool init strings.endsWith($l, " (push)");
+        def mark as string init " (fetch)";
+        if ($isPush) {
+            $mark = " (push)";
+        }
+        def sp as int init strings.lastIndexOf($l, $mark);
         if ($tab < 0 or $sp < $tab) {
             continue;
         }
@@ -441,7 +449,7 @@ export func remotes(r as Repo) as list of Remote {
             $all[] = Remote{name: $name, url: "", pushUrl: ""};
         }
         def i as int init $index[$name];
-        if (strings.endsWith($l, "(push)")) {
+        if ($isPush) {
             $all[$i].pushUrl = $url;
         } else {
             $all[$i].url = $url;

@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # git cheatsheet
 
 Every export of `@deckyard/git`. Guides are listed in
@@ -39,6 +36,13 @@ Every failure is `Error{kind: "git"}`, except a command killed at its timeout
 |---|---|
 | `dir as string` | the absolute top-level directory |
 | `config as Config` | the configuration |
+
+### `CloneOptions`
+
+| Field | Meaning |
+|---|---|
+| `branch as string init ""` | the branch or tag to check out; "" for the default |
+| `depth as int init 0` | how many commits to fetch; 0 for all |
 
 ### `Status`
 
@@ -178,8 +182,8 @@ Every failure is `Error{kind: "git"}`, except a command killed at its timeout
 | `git.open(c, dir)` | `Repo` | a repository at its top level |
 | `git.isRepo(c, dir)` | `bool` | whether `open` would accept it |
 | `git.create(c, dir, bare)` | `Repo` | `git init` |
-| `git.clone(c, url, dir)` | `Repo` | clone |
-| `git.cloneWith(c, url, dir, branch, depth)` | `Repo` | clone one branch or a shallow history |
+| `git.clone(c, url, dir, opts? as CloneOptions)` | `Repo` | clone, whole, one branch or shallow |
+| `git.cloneWith(c, url, dir, branch, depth)` | `Repo` | deprecated, use `clone` |
 | `git.run(r, args)` | `string` | git with your own, unchecked arguments |
 
 ## Working tree

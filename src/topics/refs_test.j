@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # git - white-box tests for the refs topic. Spliced into git_test.j via
 # include.
@@ -98,6 +98,50 @@ func testBranchesTagsAndMerges() {
     } catch (e) {
         testing.assertTrue(strings.contains($e.message, "no such commit"));
     }
+    fs.removeAll($dir);
+}
+
+# git's short names grow a prefix (`heads/v1`) when a branch and a tag share one.
+func testABranchAndATagOfOneName() {
+    if (not $hasGit) {
+        return;
+    }
+    def dir as string init scratch();
+    def r as Repo init seeded($dir);
+    createBranch($r, "v1", "");
+    createTag($r, "v1", "", "");
+    switchTo($r, "v1");
+    testing.assertEqual(currentBranch($r), "v1");
+    testing.assertTrue(lists.any(branches($r), func(b as Branch) as bool {
+        return $b.name == "v1";
+    }));
+    testing.assertEqual(tags($r)[0].name, "v1");
+    fs.removeAll($dir);
+}
+
+func testALightweightTagIsNeverSigned() {
+    if (not $hasGit) {
+        return;
+    }
+    def dir as string init scratch();
+    def r as Repo init seeded($dir);
+    run($r, ["config", "tag.gpgSign", "true"]);
+    createTag($r, "light", "", "");
+    testing.assertEqual(tags($r)[0].annotated, false);
+    fs.removeAll($dir);
+}
+
+func testRemotesOfAPartialClone() {
+    if (not $hasGit) {
+        return;
+    }
+    def dir as string init scratch();
+    def r as Repo init seeded($dir);
+    def url as string init "https://127.0.0.1/x.git";
+    addRemote($r, "origin", $url);
+    run($r, ["config", "remote.origin.promisor", "true"]);
+    run($r, ["config", "remote.origin.partialclonefilter", "blob:none"]);
+    testing.assertEqual(remotes($r), [Remote{name: "origin", url: $url, pushUrl: $url}]);
     fs.removeAll($dir);
 }
 

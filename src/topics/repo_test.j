@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # git - white-box tests for the repo topic. Spliced into git_test.j via
 # include.
@@ -55,6 +55,8 @@ func testOpenOnlyTakesTheTopLevel() {
     testing.assertEqual(isRepo(tcfg(), $dir + "/missing"), false);
     def bare as Repo init create(tcfg(), $dir + "/bare.git", true);
     testing.assertEqual(isRepo(tcfg(), $bare.dir), true);
+    def spaced as Repo init create(tcfg(), $dir + "/ends in a space ", false);
+    testing.assertEqual(isRepo(tcfg(), $spaced.dir), true);
     fs.removeAll($dir);
 }
 
@@ -115,6 +117,58 @@ func testStash() {
     fs.removeAll($dir);
 }
 
+# git exits 0 without stashing a submodule's own changes; reported as stashed,
+# the next stashPop would bring back an older stash.
+func testStashSaysNoForASubmodulesChanges() {
+    if (not $hasGit) {
+        return;
+    }
+    def dir as string init scratch();
+    def r as Repo init seeded($dir);
+    def sub as Repo init create(tcfg(), $r.dir + "/sub", false);
+    put($sub, "s.txt", "one\n");
+    addAll($sub);
+    commit($sub, "sub");
+    addAll($r);
+    commit($r, "with a submodule");
+    put($r, "a.txt", "older work\n");
+    testing.assertEqual(stash($r, "older"), true);
+    put($sub, "s.txt", "two\n");
+    testing.assertEqual(isClean($r), false);
+    testing.assertEqual(stash($r, "newer"), false);
+    fs.removeAll($dir);
+}
+
+func testUntrackedFilesShowWhateverTheConfiguration() {
+    if (not $hasGit) {
+        return;
+    }
+    def dir as string init scratch();
+    def r as Repo init seeded($dir);
+    run($r, ["config", "status.showUntrackedFiles", "no"]);
+    put($r, "new.txt", "new\n");
+    testing.assertEqual(isClean($r), false);
+    fs.removeAll($dir);
+}
+
+func testIsRepoPassesATimeoutOn() {
+    def dir as string init scratch();
+    def slow as string init $dir + "/git";
+    fs.writeString($slow, "#!/bin/sh\nexec sleep 30\n");
+    fs.chmod($slow, 0o755);
+    try {
+        isRepo(withTimeout(withBinary(config(), $slow), 1000), $dir);
+        missed("a git that hangs answered");
+    } catch (e) {
+        testing.assertEqual($e.kind, "timeout");
+    }
+    fs.removeAll($dir);
+}
+
+func negativeDepth() {
+    clone(config(), "https://127.0.0.1/x.git", "/nonexistent/x", CloneOptions{depth: -1});
+}
+
 func testCloneRefusesHelpersAndUnlistedTransports() {
     if (not $hasGit) {
         return;
@@ -134,8 +188,15 @@ func testCloneRefusesHelpersAndUnlistedTransports() {
     } catch (e) {
         testing.assertEqual($e.kind, ERROR_KIND);
     }
-    def c as Repo init cloneWith(tcfg(), $r.dir, $dir + "/c3", "", 1);
+    testing.assertThrows("negativeDepth", ERROR_KIND);
+    put($r, "a.txt", "two\n");
+    addAll($r);
+    commit($r, "second");
+    createBranch($r, "old", "HEAD~1");
+    def c as Repo init clone(tcfg(), "file://" + $r.dir, $dir + "/c3", CloneOptions{depth: 1});
     testing.assertEqual(len(log($c, "", "", 0)), 1);
+    def o as Repo init cloneWith(tcfg(), $r.dir, $dir + "/c4", "old", 0); # lint-disable: L301
+    testing.assertEqual(currentBranch($o), "old");
     fs.removeAll($dir);
 }
 

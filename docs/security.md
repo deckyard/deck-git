@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Security
 
 A git command line has more ways in than it looks. A branch named
@@ -42,7 +39,8 @@ users.
   conversion, which a `.gitattributes` in the repository could select.
 - **Credentials stay out of error messages.** `https://user:token@...` is
   written `https://***@...` in the deck's messages; git strips it from its
-  own.
+  own. A password holding a bare `@` is refused (write `%40`): git would
+  print the part after it as the host.
 - **Nothing waits for a person.** `GIT_TERMINAL_PROMPT=0`: a remote that
   wants a password fails instead of hanging. The locale is `C`, so messages
   are English and stable.

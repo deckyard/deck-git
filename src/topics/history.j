@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # git - reading history: commits, diffs, blame, file contents at a revision,
 # trees and archives. Spliced into git.j via include.
@@ -118,7 +118,7 @@ export func log(r as Repo, rev as string, path as string, limit as int) as list 
     if ($rev == "" and not hasCommits($r)) {
         return [];
     }
-    def args as list of string init ["log", "-z", COMMIT_FORMAT];
+    def args as list of string init ["log", "--no-show-signature", "-z", COMMIT_FORMAT];
     if ($limit < 0) {
         fail("a limit is 0 or more");
     }
@@ -147,7 +147,16 @@ export func log(r as Repo, rev as string, path as string, limit as int) as list 
 export func show(r as Repo, rev as string) as Commit {
     def found as list of Commit init commitsFrom(gitOut(
         $r,
-        ["log", "-z", COMMIT_FORMAT, "--max-count=1", "--end-of-options", checkRev($rev), "--"],
+        [
+            "log",
+            "--no-show-signature",
+            "-z",
+            COMMIT_FORMAT,
+            "--max-count=1",
+            "--end-of-options",
+            checkRev($rev),
+            "--"
+        ],
         "show " + $rev));
     if (len($found) == 0) {
         fail("show " + $rev + ": no such commit");
@@ -269,13 +278,13 @@ export func diffStat(r as Repo, base as string, target as string) as list of Fil
             continue;
         }
         def s as FileStat init FileStat{
-            path: $parts[2],
+            path: strings.join($parts[2..], "\t"),
             oldPath: "",
             added: toInt($parts[0]),
             removed: toInt($parts[1]),
             binary: $parts[0] == "-"
         };
-        if ($parts[2] == "" and $i + 1 < len($f)) {
+        if ($s.path == "" and $i + 1 < len($f)) {
             $s.oldPath = $f[$i];
             $s.path = $f[$i + 1];
             $i = $i + 2;
@@ -437,14 +446,15 @@ export func readFile(r as Repo, rev as string, path as string) as string {
 }
 
 /**
- * A file's contents at a revision, as bytes: images, archives, any size. It
- * passes through a temporary file, removed afterwards.
+ * A file's contents at a revision, as bytes: images, archives, up to
+ * 256 MiB. It passes through a temporary file, removed afterwards.
  *
  * @param r {Repo} the repository
  * @param rev {string} the revision; "" for `HEAD`
  * @param path {string} the path from the top level
  * @return {bytes} the contents
- * @throws {Error} kind `"git"` when the file is not there
+ * @throws {Error} kind `"git"` when the file is not there; kind `"limit"`
+ *   when it is over 256 MiB
  */
 export func readBytes(r as Repo, rev as string, path as string) as bytes {
     def name as string init blobName($rev, $path);

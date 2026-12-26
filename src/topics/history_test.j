@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # git - white-box tests for the history topic. Spliced into git_test.j via
 # include.
@@ -107,8 +107,10 @@ func testRenamesAndOddNames() {
     def r as Repo init seeded($dir);
     fs.mkdir($r.dir + "/sub dir");
     put($r, "sub dir/line\nbreak.txt", "x\n");
+    put($r, "a\ttab.txt", "x\n");
     addAll($r);
     commit($r, "odd name");
+    testing.assertEqual(diffStat($r, "HEAD~1", "HEAD")[0].path, "a\ttab.txt");
     gitIn($r, ["mv", "a.txt", "renamed.txt"], "mv");
     commit($r, "rename");
     def ch as list of FileChange init changes($r, "HEAD~1", "HEAD");
@@ -118,6 +120,28 @@ func testRenamesAndOddNames() {
     def files as list of TreeEntry init listTree($r, "", "sub dir", true);
     testing.assertEqual($files[0].path, "sub dir/line\nbreak.txt");
     testing.assertEqual(readFile($r, "", "sub dir/line\nbreak.txt"), "x\n");
+    fs.removeAll($dir);
+}
+
+# With `log.showSignature` git prints a signature check in front of a signed
+# commit; a program stands in for gpg.
+func testSignatureChecksStayOutOfTheLog() {
+    if (not $hasGit) {
+        return;
+    }
+    def dir as string init scratch();
+    def r as Repo init seeded($dir);
+    def gpg as string init $dir + "/gpg";
+    fs.writeString(
+        $gpg,
+        "#!/bin/sh\ncat > /dev/null\necho '[GNUPG:] SIG_CREATED ' >&2\necho signature\n");
+    fs.chmod($gpg, 0o755);
+    run($r, ["config", "gpg.program", $gpg]);
+    run($r, ["config", "log.showSignature", "true"]);
+    run($r, ["commit", "--quiet", "--allow-empty", "--gpg-sign=x", "--message=signed"]);
+    def tip as string init revParse($r, "HEAD");
+    testing.assertEqual(log($r, "", "", 1)[0].hash, $tip);
+    testing.assertEqual(show($r, "HEAD").hash, $tip);
     fs.removeAll($dir);
 }
 

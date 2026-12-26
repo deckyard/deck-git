@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Design
 
 ## Scope
@@ -72,19 +69,23 @@ Not in scope:
 - **Immutable configuration.** `Config` is a value built with `config` and
   the `with*` builders (`withBinary`, `withTimeout`, `withProtocols`,
   `withHooks`, `withIdentity`); `Repo` pairs an absolute directory with one.
+- **The user's configuration does not reach the parsers.** The commands whose
+  output is parsed pin what git's configuration could change: full names cut
+  from the ref (a branch and a tag may share one), untracked files listed, no
+  signature checks in the log.
 - **Parsers are pure.** Status (porcelain v2), log (a NUL-separated
   format), blame and branch listings are parsed by separate functions, so
   they are tested without git.
 - **Binary output through a file.** `readBytes` streams `cat-file` into a
-  temporary file, so it is binary-safe and unbounded; `readFile` returns text
-  and is capped.
+  temporary file, so it is binary-safe and capped at 256 MiB, the interpreter's
+  whole-file limit; `readFile` returns text, up to 16 MiB.
 
 ## Errors
 
 Every failure is an `Error` with a message starting `git: `. Its kind is
 `"git"` (`ERROR_KIND`) for a refused input, a non-zero exit (carrying git's
 explanation, the first `fatal:` or `error:` line of its error output) and a
-program that cannot start. Two cases have the generic kinds every library
+program that cannot start, and output that is not UTF-8 text. Two cases have the generic kinds every library
 shares: a command killed at its timeout is kind `"timeout"`, and output past
 the 16 MiB capture cap is kind `"limit"`. Credentials in a URL are written `***` in the deck's messages;
 git strips them from its own.
@@ -132,8 +133,7 @@ git strips them from its own.
 
 ## Dependencies on the interpreter
 
-- Floor `>=0.29.0`, for the declared return types of the exported
-  functions (`func f(...) as T`) and `os.spawnWith`; the default binary only
-  (`exec` through `os.spawnWith`, `os.poll` and `os.kill`).
+- Floor `>=0.31.0`, for the optional options of `clone` and `os.spawn`; the
+  default binary only (`exec` through `os.spawn`, `os.poll` and `os.kill`).
 - The interpreter's 16 MiB capture cap on a child's output, marked so the
   deck can detect it.
