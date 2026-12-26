@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # @deckyard/git
 
 Git™ repositories through the `git` command line. The deck builds a checked
@@ -42,13 +39,15 @@ Every failure is an `Error` whose message names the operation. Its kind is
   `git: switch nope: fatal: invalid reference: nope`;
 - a timeout, kind `"timeout"`: `git: fetch: killed after 120000 ms`;
 - output past 16 MiB, kind `"limit"`: `git: log: the output passed 16 MiB; narrow the query`;
-- a missing program: `git: cannot run git (is git installed?)`.
+- output that is not UTF-8 text, e.g. a Latin-1 file in `diff` or `readFile`:
+  `git: diff: the output is not UTF-8 text`;
+- a missing program: `git: version: cannot run git (is git installed?): ...`.
 
 `merge` reports conflicts in its result instead of throwing.
 
 ## Requirements
 
-Jennifer 0.29.0 or newer, default `jennifer` binary: the deck needs the
+Jennifer 0.31.0 or newer, default `jennifer` binary: the deck needs the
 `exec` capability, which `jennifer-tiny` lacks. git 2.25 or newer
 (`switch`, `restore`, `--end-of-options`) and `env` on the `PATH`.
 
