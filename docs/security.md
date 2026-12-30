@@ -41,9 +41,9 @@ users.
   written `https://***@...` in the deck's messages; git strips it from its
   own. A password holding a bare `@` is refused (write `%40`): git would
   print the part after it as the host.
-- **Nothing waits for a person.** `GIT_TERMINAL_PROMPT=0`: a remote that
-  wants a password fails instead of hanging. The locale is `C`, so messages
-  are English and stable.
+- **git does not ask for a password.** `GIT_TERMINAL_PROMPT=0`: an https
+  remote that wants one fails instead of hanging. This does not cover `ssh`,
+  see below. The locale is `C`, so messages are English and stable.
 - **Every command has a timeout** (`withTimeout`, two minutes by default),
   and replaced objects (`refs/replace/`) are ignored, so an id names what it
   says.
@@ -58,6 +58,11 @@ users.
   `git-remote-https` it started can outlive it until its connection drops.
   A command killed while writing can leave `.git/index.lock` behind; the
   next command that needs the index then fails until it is removed.
+- **`ssh` can still prompt.** With a terminal it asks there for an unknown
+  host key, a key's passphrase or a password, and the command waits until its
+  timeout. Set `BatchMode yes` for the host in `~/.ssh/config`, or
+  `GIT_SSH_COMMAND="ssh -oBatchMode=yes"` in the program's environment, and it
+  fails instead.
 - **A URL can reach any host the machine can.** Cloning a user's
   `https://` or `ssh://` URL connects to internal hosts as readily as to
   GitHub™; filter hosts before calling `clone` or `lsRemote` if that matters.

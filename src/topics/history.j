@@ -445,6 +445,30 @@ export func readFile(r as Repo, rev as string, path as string) as string {
     return gitOut($r, ["cat-file", "blob", blobName($rev, $path)], "read " + $path);
 }
 
+# The largest file `readBytes` reads, 256 MiB: the interpreter's cap on a
+# whole-file read.
+def const BLOB_CAP as int init 268435456;
+
+/**
+ * Refuse a file at a revision over `BLOB_CAP`, before any of it is written to
+ * disk.
+ *
+ * @param r {Repo} the repository
+ * @param name {string} the object name, from `blobName`
+ * @param what {string} the operation, for the error message
+ * @throws {Error} kind `"git"` when the file is not there; kind `"limit"`
+ *   when it is over the cap
+ */
+func checkBlobSize(r as Repo, name as string, what as string) {
+    def size as int init toInt(gitOut($r, ["cat-file", "-s", $name], $what));
+    if ($size > BLOB_CAP) {
+        failAs(
+            "limit",
+            $what + ": " + convert.toString($size) + " bytes, over the cap of " +
+                convert.toString(BLOB_CAP));
+    }
+}
+
 /**
  * A file's contents at a revision, as bytes: images, archives, up to
  * 256 MiB. It passes through a temporary file, removed afterwards.
@@ -458,6 +482,7 @@ export func readFile(r as Repo, rev as string, path as string) as string {
  */
 export func readBytes(r as Repo, rev as string, path as string) as bytes {
     def name as string init blobName($rev, $path);
+    checkBlobSize($r, $name, "read " + $path);
     def tmp as string init fs.makeTempFile(os.tempDir(), "jennifer-git-", ".blob");
     def data as bytes;
     try {

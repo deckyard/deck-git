@@ -16,8 +16,7 @@ Not in scope:
 
 - **A git implementation in Jennifer.** Object storage, pack files and the
   wire protocol are git's; the deck drives the installed program.
-- **Interactive commands** (rebase, add `-p`) and anything that would wait
-  for a person.
+- **Interactive commands** (rebase, add `-p`).
 - **Credential handling.** The deck never sees a credential; ssh agents,
   deploy keys and credential helpers stay git's business.
 - **Forge APIs.** Pull requests, issues and releases belong to the forge
@@ -78,7 +77,9 @@ Not in scope:
   they are tested without git.
 - **Binary output through a file.** `readBytes` streams `cat-file` into a
   temporary file, so it is binary-safe and capped at 256 MiB, the interpreter's
-  whole-file limit; `readFile` returns text, up to 16 MiB.
+  whole-file limit. The size is asked for first (`cat-file -s`, one more
+  process), so a larger file is refused before it fills the temporary
+  directory. `readFile` returns text, up to 16 MiB.
 
 ## Errors
 
@@ -97,8 +98,12 @@ git strips them from its own.
 - Captured output is capped at 16 MiB by the interpreter; past it the call
   fails and asks for a narrower query. `readBytes` is the way to large or
   binary content.
-- `GIT_TERMINAL_PROMPT=0`: a remote that wants a password fails instead of
-  hanging.
+- `GIT_TERMINAL_PROMPT=0`: an https remote that wants a password fails instead
+  of hanging. The variable does not reach `ssh`, which asks on the terminal
+  itself (unknown host key, passphrase, password) until the command's timeout.
+  The deck does not set `GIT_SSH_COMMAND`: it would override the caller's own
+  `core.sshCommand`. `BatchMode yes` in the ssh configuration turns the
+  prompts off.
 - The user's global configuration still applies to the commands the deck
   runs; the tests isolate it, callers may want to as well.
 - `run` passes its arguments unchecked after the hardened prefix and must

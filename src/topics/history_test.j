@@ -99,6 +99,33 @@ func testHistory() {
     fs.removeAll($dir);
 }
 
+# A program stands in for git: it reports a file one byte over the cap, and
+# leaves a mark when asked for the contents.
+func testOversizeBlobIsRefusedBeforeTheRead() {
+    def dir as string init scratch();
+    def fake as string init $dir + "/git";
+    fs.writeString(
+        $fake,
+        "#!/bin/sh\ncase \"$*\" in\n*'cat-file -s HEAD:big') echo " +
+            convert.toString(BLOB_CAP + 1) + " ;;\n*'cat-file -s HEAD:small') echo 3 ;;\n" +
+            "*) touch '" + $dir + "/read'; printf abc ;;\nesac\n");
+    fs.chmod($fake, 0o755);
+    def r as Repo init Repo{dir: $dir, config: withBinary(config(), $fake)};
+    try {
+        readBytes($r, "", "big");
+        missed("an oversize blob");
+    } catch (e) {
+        testing.assertEqual($e.kind, "limit");
+        testing.assertEqual(
+            $e.message,
+            "git: read big: 268435457 bytes, over the cap of 268435456");
+    }
+    testing.assertFalse(fs.exists($dir + "/read"));
+    testing.assertEqual(len(readBytes($r, "", "small")), 3);
+    testing.assertTrue(fs.exists($dir + "/read"));
+    fs.removeAll($dir);
+}
+
 func testRenamesAndOddNames() {
     if (not $hasGit) {
         return;

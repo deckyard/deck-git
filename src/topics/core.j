@@ -197,8 +197,9 @@ export func withIdentity(c as Config, name as string, email as string) as Config
 
 /**
  * The full command line for git in a repository: the environment cleaned,
- * the locale fixed, prompts off, upward discovery stopped at the directory,
- * pathspecs literal, transports and config that run programs restricted.
+ * the locale fixed, git's own prompts off (`ssh` can still ask), upward
+ * discovery stopped at the directory, pathspecs literal, transports and
+ * config that run programs restricted.
  *
  * @param c {Config} the configuration
  * @param dir {string} the repository; "" for a command outside one
