@@ -195,7 +195,7 @@ func testCloneRefusesHelpersAndUnlistedTransports() {
     createBranch($r, "old", "HEAD~1");
     def c as Repo init clone(tcfg(), "file://" + $r.dir, $dir + "/c3", CloneOptions{depth: 1});
     testing.assertEqual(len(log($c, "", "", 0)), 1);
-    def o as Repo init cloneWith(tcfg(), $r.dir, $dir + "/c4", "old", 0); # lint-disable: L301
+    def o as Repo init clone(tcfg(), $r.dir, $dir + "/c4", CloneOptions{branch: "old"});
     testing.assertEqual(currentBranch($o), "old");
     fs.removeAll($dir);
 }

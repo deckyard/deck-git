@@ -157,27 +157,6 @@ export func clone(c as Config, url as string, dir as string, opts? as CloneOptio
 }
 
 /**
- * Clone one branch, or a shallow history.
- *
- * @param c {Config} the configuration
- * @param url {string} the remote
- * @param dir {string} the new directory
- * @param branch {string} the branch or tag to check out; "" for the default
- * @param depth {int} how many commits to fetch; 0 for all
- * @return {Repo} the clone
- * @throws {Error} kind `"git"` for a refused URL or branch, or when git fails
- * @deprecated use `git.clone`; removed in 0.6.0
- */
-export func cloneWith(
-    c as Config,
-    url as string,
-    dir as string,
-    branch as string,
-    depth as int) as Repo {
-    return clone($c, $url, $dir, CloneOptions{branch: $branch, depth: $depth});
-}
-
-/**
  * The state of the working tree: the branch, its upstream, and every changed
  * or untracked file. Ignored files are left out.
  *

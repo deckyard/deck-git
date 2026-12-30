@@ -183,7 +183,6 @@ Every failure is `Error{kind: "git"}`, except a command killed at its timeout
 | `git.isRepo(c, dir)` | `bool` | whether `open` would accept it |
 | `git.create(c, dir, bare)` | `Repo` | `git init` |
 | `git.clone(c, url, dir, opts? as CloneOptions)` | `Repo` | clone, whole, one branch or shallow |
-| `git.cloneWith(c, url, dir, branch, depth)` | `Repo` | deprecated, use `clone` |
 | `git.run(r, args)` | `string` | git with your own, unchecked arguments |
 
 ## Working tree
